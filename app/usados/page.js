@@ -64,7 +64,7 @@ function CatalogoContent() {
   };
 
   useEffect(() => {
-    fetch('/api/vehicles')
+    fetch(process.env.NEXT_PUBLIC_LOCAL_API_URL || '/api/vehicles')
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
