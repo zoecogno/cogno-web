@@ -1,96 +1,63 @@
 import { NextResponse } from 'next/server';
+import { PrismaClient } from '@prisma/client';
 
+// Evita que Next.js guarde una copia vieja (caché) y lea siempre en tiempo real
 export const dynamic = 'force-dynamic';
 
-let cachedVehicles = null;
-let lastFetchTime = 0;
-const CACHE_DURATION = 12 * 60 * 60 * 1000; 
+const prisma = new PrismaClient();
 
-export async function GET(request) {
-  const { searchParams } = new URL(request.url);
-  const secretAdminKey = searchParams.get('admin');
-  
-  const CLAVE_ADMIN_SECRETA = 'cogno2026admin'; 
-  const now = Date.now();
-  const fuerzaRecarga = secretAdminKey === CLAVE_ADMIN_SECRETA;
-
-  if (cachedVehicles && !fuerzaRecarga && (now - lastFetchTime < CACHE_DURATION)) {
-    return NextResponse.json(cachedVehicles);
-  }
-
-  const apiKey = process.env.AIRTABLE_API_KEY || process.env.AIRTABLE_PAT;
-  const baseId = process.env.AIRTABLE_BASE_ID;
-  const tableName = process.env.AIRTABLE_TABLE_NAME || 'tblJgLxwf9A58BRut';
-
-  if (!apiKey || !baseId) {
-    return NextResponse.json({ error: 'Faltan variables de entorno' }, { status: 500 });
-  }
-
+export async function GET() {
   try {
-    let allRecords = [];
-    let offset = null;
+    // Buscamos los vehículos directamente de tu base de datos local
+    const vehiculosBD = await prisma.vehiculoLegajo.findMany({
+      include: {
+        ciclos: { orderBy: { fechaCreacion: 'desc' } }
+      },
+      orderBy: [
+        { marca: 'asc' },
+        { linea: 'asc' }
+      ]
+    });
 
-    do {
-      let url = `https://api.airtable.com/v0/${baseId}/${encodeURIComponent(tableName)}?pageSize=100`;
-      if (offset) {
-        url += `&offset=${encodeURIComponent(offset)}`;
-      }
+    // Filtramos y adaptamos el formato para que la página web los dibuje perfecto
+   const vehicles = vehiculosBD
+   .filter((v) => {
+     if (v.pasarReventa) return false;
 
-      const res = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-        },
-        cache: 'no-store',
-      });
+     // Solo mostramos los vehículos que estén En Stock para los clientes
+     const estado = String(v.estadoActual || '').trim().toLowerCase();
+     return estado === 'en stock' || estado.includes('stock');
+   })
 
-      const data = await res.json();
+      .map((v) => {
+        // Obtenemos el último ciclo de ingreso para sacar el KM real si hiciera falta
+        const ultimoIngreso = v.ciclos?.find((c) => !c.esBaja) || {};
+        const kmReal = ultimoIngreso.km || v.km || '';
 
-      if (!res.ok || !data.records) {
-        return NextResponse.json({ error: 'Error al consultar Airtable', details: data }, { status: res.status || 500 });
-      }
-
-      allRecords = allRecords.concat(data.records);
-      offset = data.offset;
-    } while (offset);
-
-    const vehicles = allRecords
-      .filter((record) => {
-        const estado = String(record.fields['ESTADO'] || '').trim().toLowerCase();
-        // Acepta cualquier variante de disponible de forma flexible
-        return estado === 'disponible' || estado.includes('disp');
-      })
-      .map((record) => {
-        const f = record.fields;
-
+        // Procesamos las fotos locales (/uploads/autos/...)
         let photos = [];
-        const rawPhotos = f['FOTOS'];
-        if (Array.isArray(rawPhotos)) {
-          photos = rawPhotos.map((p) => {
-            if (typeof p === 'string') return p;
-            return p.url || (p.thumbnails && p.thumbnails.full && p.thumbnails.full.url) || (p.thumbnails && p.thumbnails.large && p.thumbnails.large.url) || '';
-          }).filter(Boolean);
-        } else if (typeof rawPhotos === 'string') {
-          photos = [rawPhotos];
+        if (v.fotos) {
+          photos = v.fotos.split(',').filter(Boolean);
         }
 
         return {
-          id: record.id,
-          brand: String(f['MARCA'] || '').trim(),
-          line: String(f['LÍNEA'] || f['LINEA'] || '').trim(),
-          version: String(f['VERSIÓN'] || f['VERSION'] || '').trim(),
-          year: String(f['MODELO'] || '').trim(),
-          km: f['KM'] || '',
-          equipment: String(f['EQUIPAMIENTO ADICIONAL'] || f['EQUIPAMIENTO'] || '').trim(),
-          status: String(f['ESTADO'] || '').trim(),
+          id: v.id,
+          brand: String(v.marca || '').trim(),
+          line: String(v.linea || '').trim(),
+          version: String(v.version || '').trim(),
+          year: String(v.modelo || '').trim(),
+          km: kmReal ? String(kmReal) : '',
+          equipment: String(v.equipamientoAdicional || '').trim(),
+          status: String(v.estadoActual || '').trim(),
           photos: photos,
+          precio: v.precio || 0,
+          nota: v.nota || ''
         };
       });
 
-    cachedVehicles = vehicles;
-    lastFetchTime = now;
-
     return NextResponse.json(vehicles);
   } catch (error) {
+    console.error("❌ Error leyendo vehículos para la web:", error);
     return NextResponse.json({ error: 'Excepción interna', message: error.message }, { status: 500 });
   }
 }
