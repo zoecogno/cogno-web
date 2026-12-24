@@ -56,7 +56,7 @@ export async function generateMetadata({ searchParams }) {
     const fotoPortada =
       vehicle.photos && vehicle.photos.length > 0
         ? vehicle.photos[0]
-        : 'https://www.cognoautomotores.com.ar/logo-black.png';
+        : 'https://www.cognoautomotores.com.ar/logo cuadrado.png';
     return {
       title: `${titulo} | Cogno Automotores`,
       description: descripcion,
