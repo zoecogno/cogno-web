@@ -1,6 +1,6 @@
 import CatalogoUsadosClient from './CatalogoUsadosClient';
 
-const DEFAULT_OG_IMAGE = 'https://www.cognoautomotores.com.ar/opengraph-image';
+const DEFAULT_OG_IMAGE = 'https://www.cognoautomotores.com.ar/logo cuadrado.png';
 
 export async function generateMetadata({ searchParams }) {
   const sp = await searchParams;
