@@ -8,7 +8,7 @@ export const metadata = {
     siteName: 'Cogno Automotores',
     images: [
       {
-        url: 'https://www.cognoautomotores.com.ar/logo-black.png',
+        url: 'https://www.cognoautomotores.com.ar/logo cuadrado.png',
         width: 1200,
         height: 630,
         alt: '0 KM Multimarca - Cogno Automotores',
